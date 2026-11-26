@@ -208,10 +208,12 @@ const fr: Dict = {
     program: { title: "Programme de services de rééducation de la parole et du langage pour les enfants d'âge préscolaire", note: "Le fonctionnement du programme." },
     o211: { title: "211 Ontario", note: "Services locaux. En ligne ou au 2-1-1." },
     englishOnly: "en anglais",
-    nearTitle: "Près de chez vous",
+    nearTitle: "Programmes gratuits pour les familles en attente",
+    nearIntro: "Votre clinique les organise avec des étudiants en orthophonie, en ergothérapie et en éducation de la petite enfance, formés et supervisés par son personnel. Toutes les familles sur la liste d'attente peuvent venir. Ces séances servent à jouer et à apprendre; ce n'est pas une évaluation.",
     playTalk: { title: "Halte-jeux « Jouer et parler »", where: "Bibliothèque publique Riverside · le samedi de 10 h à 11 h 30", note: "Chansons, livres et jeux, animés par des étudiants supervisés en développement de l'enfant." },
+    screens: { title: "Les écrans et votre jeune enfant", where: "Centre communautaire Northfield · le premier mardi du mois, de 19 h à 20 h", note: "Causerie et questions pour les parents, avec des étudiants et une professionnelle de la clinique." },
     coffee: { title: "Café-rencontre des parents", where: "Centre communautaire Northfield · le mercredi de 18 h à 19 h", note: "Rencontrez d'autres familles qui attendent des services." },
-    example: "Les deux programmes locaux sont des exemples inventés pour le prototype.",
+    example: "Les trois programmes sont des exemples inventés pour le prototype.",
   },
 
   portals: {

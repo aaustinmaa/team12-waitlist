@@ -212,10 +212,12 @@ const zhHant: Dict = {
     program: { title: "安大略省學前言語及語言計劃", note: "了解計劃如何運作。" },
     o211: { title: "211 Ontario", note: "本地服務，可在網上查詢或致電 2-1-1。" },
     englishOnly: "英文網站",
-    nearTitle: "您附近",
+    nearTitle: "為輪候中的家庭而設的免費活動",
+    nearIntro: "由診所舉辦，帶領者是言語治療、職業治療和幼兒教育課程的學生，經過培訓並由診所人員督導。名單上的所有家庭都可以參加。活動以遊戲和學習為主，並不是評估。",
     playTalk: { title: "「邊玩邊說」親子活動", where: "Riverside 公共圖書館 · 逢星期六 10:00–11:30", note: "唱歌、閱讀和遊戲，由兒童發展課程的學生在督導下帶領。" },
+    screens: { title: "電子屏幕與幼兒", where: "Northfield 社區中心 · 每月第一個星期二 19:00–20:00", note: "為家長而設的講座和答問，由學生和診所專業人員一同主持。" },
     coffee: { title: "家長咖啡聚會", where: "Northfield 社區中心 · 逢星期三 18:00–19:00", note: "認識其他正在輪候服務的家庭。" },
-    example: "這兩個本地活動是為原型虛構的示例。",
+    example: "這三個活動是為原型虛構的示例。",
   },
 
   portals: {

@@ -216,10 +216,12 @@ const en = {
     program: { title: "Ontario's Preschool Speech and Language Program", note: "How the program works." },
     o211: { title: "211 Ontario", note: "Local services. Online or call 2-1-1." },
     englishOnly: "",
-    nearTitle: "Near you",
+    nearTitle: "Free programs for waiting families",
+    nearIntro: "Your clinic runs these with trained students in speech-language, OT and early childhood programs, supervised by its staff. Any family on the waitlist can come. They're for play and learning, not assessment.",
     playTalk: { title: "Play & Talk drop-in", where: "Riverside Public Library · Saturdays 10–11:30", note: "Songs, books and play, run by supervised students in child development programs." },
+    screens: { title: "Screens and your young child", where: "Northfield Community Centre · First Tuesday of the month, 7–8 pm", note: "A talk and Q&A for parents, led by students with a clinic clinician." },
     coffee: { title: "Parent coffee circle", where: "Northfield Community Centre · Wednesdays 6–7 pm", note: "Meet other families who are waiting for services." },
-    example: "The two local programs are examples made up for the prototype.",
+    example: "The three programs are examples made up for the prototype.",
   },
 
   portals: {

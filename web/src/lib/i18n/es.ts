@@ -208,10 +208,12 @@ const es: Dict = {
     program: { title: "Programa preescolar de habla y lenguaje de Ontario", note: "Cómo funciona el programa." },
     o211: { title: "211 Ontario", note: "Servicios locales. En línea o al 2-1-1." },
     englishOnly: "en inglés",
-    nearTitle: "Cerca de usted",
+    nearTitle: "Programas gratuitos para familias en espera",
+    nearIntro: "Su clínica los organiza con estudiantes de logopedia, terapia ocupacional y educación infantil, formados y supervisados por su personal. Puede venir cualquier familia de la lista de espera. Son para jugar y aprender, no son una evaluación.",
     playTalk: { title: "Encuentro «Jugar y hablar»", where: "Biblioteca Pública Riverside · sábados de 10:00 a 11:30", note: "Canciones, libros y juegos, a cargo de estudiantes supervisados de programas de desarrollo infantil." },
+    screens: { title: "Las pantallas y su hijo pequeño", where: "Centro Comunitario Northfield · primer martes del mes, 19:00–20:00", note: "Charla y preguntas para madres y padres, con estudiantes y una profesional de la clínica." },
     coffee: { title: "Café de madres y padres", where: "Centro Comunitario Northfield · miércoles de 18:00 a 19:00", note: "Conozca a otras familias que están esperando servicios." },
-    example: "Los dos programas locales son ejemplos inventados para el prototipo.",
+    example: "Los tres programas son ejemplos inventados para el prototipo.",
   },
 
   portals: {

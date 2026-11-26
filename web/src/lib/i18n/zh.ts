@@ -208,10 +208,12 @@ const zh: Dict = {
     program: { title: "安大略省学龄前言语语言项目", note: "了解项目如何运作。" },
     o211: { title: "211 Ontario", note: "本地服务，可在线查询或拨打 2-1-1。" },
     englishOnly: "英文网站",
-    nearTitle: "您附近",
+    nearTitle: "为等待中的家庭提供的免费活动",
+    nearIntro: "由诊所组织，带领者是言语治疗、职能治疗和幼儿教育专业的学生，经过培训并由诊所人员督导。名单上的所有家庭都可以参加。活动以玩耍和学习为主，不是评估。",
     playTalk: { title: "“边玩边说”亲子活动", where: "Riverside 公共图书馆 · 每周六 10:00–11:30", note: "唱歌、读书和游戏，由儿童发展专业的学生在督导下带领。" },
+    screens: { title: "屏幕与幼儿", where: "Northfield 社区中心 · 每月第一个周二 19:00–20:00", note: "面向家长的讲座和问答，由学生和诊所专业人员一起主持。" },
     coffee: { title: "家长咖啡聚会", where: "Northfield 社区中心 · 每周三 18:00–19:00", note: "认识其他正在等待服务的家庭。" },
-    example: "这两个本地活动是为原型虚构的示例。",
+    example: "这三个活动是为原型虚构的示例。",
   },
 
   portals: {
