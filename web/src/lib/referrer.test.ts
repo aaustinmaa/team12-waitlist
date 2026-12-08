@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { directoryViews } from "../platform/directory";
-import { directoryEntry, sortByWait, speaks, type DirectoryEntry } from "./referrer";
+import { directoryEntry, sortByWait, speaks, whyNot, type DirectoryEntry } from "./referrer";
 import type { Priority } from "./types";
 
 const views = directoryViews(() => null);
@@ -64,5 +64,15 @@ describe("referrer comparison", () => {
       if (r.family_email) expect(shared).not.toContain(r.family_email);
       if (r.family_phone) expect(shared).not.toContain(r.family_phone);
     }
+  });
+
+  it("leaves out clinics that can't take the child, and says why", () => {
+    const list = entries("standard");
+    const take = (f: Parameters<typeof whyNot>[1]) => list.filter((e) => whyNot(e, f).length === 0).map((e) => e.clinicId).sort();
+    expect(take({ lang: "any", age: "any", area: "any" })).toHaveLength(3);
+    expect(take({ lang: "any", age: 3, area: "Perth County" })).toEqual(["lakeshore"]);
+    expect(take({ lang: "any", age: 6, area: "any" })).toEqual([]);
+    expect(whyNot(byId(list, "maple-grove"), { lang: "any", age: 6, area: "Ottawa (east)" })).toEqual(["age", "area"]);
+    expect(take({ lang: "fr", age: "any", area: "Waterloo Region" })).toEqual(["maple-grove"]);
   });
 });

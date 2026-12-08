@@ -23,6 +23,8 @@ export interface DirectoryEntry {
   service: string;
   city: string;
   serves: string;
+  ages: { from: number; to: number };
+  areas: string[];
   languages: ClinicianLanguage[];
   howToRefer: string;
   phone: string;
@@ -67,6 +69,8 @@ export function directoryEntry(v: ClinicView, profile: ReferrerProfile, priority
     service: v.info.service,
     city: profile.city,
     serves: profile.serves,
+    ages: profile.ages,
+    areas: profile.areas,
     languages: profile.languages,
     howToRefer: profile.howToRefer,
     phone: v.info.phone,
@@ -106,4 +110,29 @@ export function sortByWait(entries: DirectoryEntry[]) {
 /** Clinics that can see a family in this language ("any" keeps them all). */
 export function speaks(entries: DirectoryEntry[], lang: ClinicianLanguage | "any") {
   return lang === "any" ? entries : entries.filter((e) => e.languages.includes(lang));
+}
+
+/** What the referrer knows about the child, to leave out clinics that can't take them. "any" skips a filter. */
+export interface ChildFilter {
+  lang: ClinicianLanguage | "any";
+  /** whole years; "any" when not given */
+  age: number | "any";
+  /** where the family lives; "any" when not given, "other" when none of the listed areas */
+  area: string | "any";
+}
+
+export type NotTaken = "age" | "area" | "language";
+
+/** Why a clinic can't take this child, in the order a referrer would check. Empty when it can. */
+export function whyNot(e: DirectoryEntry, f: ChildFilter): NotTaken[] {
+  const out: NotTaken[] = [];
+  if (f.age !== "any" && (f.age < e.ages.from || f.age > e.ages.to)) out.push("age");
+  if (f.area !== "any" && !e.areas.includes(f.area)) out.push("area");
+  if (f.lang !== "any" && !e.languages.includes(f.lang)) out.push("language");
+  return out;
+}
+
+/** Every area any clinic takes families from, for the filter. */
+export function allAreas(entries: DirectoryEntry[]) {
+  return [...new Set(entries.flatMap((e) => e.areas))].sort((a, b) => a.localeCompare(b));
 }

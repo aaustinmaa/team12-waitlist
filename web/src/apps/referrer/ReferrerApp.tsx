@@ -3,11 +3,11 @@
 // where to refer. Clinic-wide totals only; no child's information.
 
 import { useId, useMemo, useState, type MouseEvent, type ReactNode } from "react";
-import { CalendarClock, ChevronDown, Clock, ExternalLink, Info, Languages, MapPin, Phone, Send, ShieldCheck, Stethoscope, Users } from "lucide-react";
+import { Baby, CalendarClock, ChevronDown, Clock, ExternalLink, Info, Languages, MapPin, Phone, Send, ShieldCheck, Stethoscope, Users } from "lucide-react";
 import { Brand, DemoFooter, ThemeButton } from "../../components/ThemeButton";
 import { btn, Card, CardHeading, Chip, METRIC, SkipLink, useScrolled, type MetricKind } from "../../components/ui";
 import { fmtLong } from "../../lib/dates";
-import { directoryEntry, sortByWait, speaks, type DirectoryEntry, type WaitAnswer } from "../../lib/referrer";
+import { allAreas, directoryEntry, sortByWait, whyNot, type ChildFilter, type DirectoryEntry, type NotTaken, type WaitAnswer } from "../../lib/referrer";
 import type { ClinicianLanguage, Priority } from "../../lib/types";
 import { directoryViews } from "../../platform/directory";
 import { usePlatform } from "../../platform/store";
@@ -109,13 +109,25 @@ function Compare() {
   const p = usePlatform();
   const [priority, setPriority] = useState<Priority>("standard");
   const [lang, setLang] = useState<ClinicianLanguage | "any">("any");
+  const [age, setAge] = useState<number | "any">("any");
+  const [area, setArea] = useState<string>("any");
 
   // Rebuilt when this device's clinic data changes (an import or a staff change in the clinic portal).
   const views = useMemo(() => directoryViews((id) => p.view(id)), [p]);
   const all = useMemo(() => views.map(({ setup, view }) => directoryEntry(view, setup.referrer, priority)), [views, priority]);
-  const shown = sortByWait(speaks(all, lang));
-  const hidden = all.length - shown.length;
+  const filter: ChildFilter = { lang, age, area };
+  const shown = sortByWait(all.filter((e) => whyNot(e, filter).length === 0));
+  const hidden = all.filter((e) => whyNot(e, filter).length > 0).sort((a, b) => a.name.localeCompare(b.name));
   const langs = [...new Set(all.flatMap((e) => e.languages))];
+  const areas = allAreas(all);
+  const filtered = lang !== "any" || age !== "any" || area !== "any";
+  const clear = () => {
+    setLang("any");
+    setAge("any");
+    setArea("any");
+  };
+  const because = (e: DirectoryEntry, r: NotTaken) =>
+    r === "age" ? `sees children ${e.ages.from}–${e.ages.to}` : r === "area" ? `only takes families from ${e.areas.join(" and ")}` : `doesn't list ${LANG_NAME[lang as ClinicianLanguage]}`;
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-10">
@@ -147,20 +159,37 @@ function Compare() {
             </div>
             <p className="mt-1.5 text-xs text-slate-500">{PRIORITIES.find((o) => o.value === priority)!.hint}</p>
           </fieldset>
-          <label className="block text-sm">
-            <span className="font-medium text-slate-800">Family's language</span>
-            <span className="mt-2 flex items-center gap-2 rounded-lg border border-slate-300 bg-white py-1.5 pe-2 ps-3 transition-[border-color,box-shadow] focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-500/25">
-              <Languages className="size-4 shrink-0 text-slate-500" aria-hidden />
-              <select value={lang} onChange={(e) => setLang(e.target.value as ClinicianLanguage | "any")} className="no-field-focus w-full bg-transparent font-medium text-slate-900 outline-none sm:w-40">
-                <option value="any">Any language</option>
-                {langs.map((l) => (
-                  <option key={l} value={l}>
-                    {LANG_NAME[l]}
-                  </option>
-                ))}
-              </select>
-            </span>
-          </label>
+        </div>
+
+        {/* About the child: leaves out clinics that couldn't take them, instead of making the referrer check each one. */}
+        <div className="mt-5 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-3">
+          <FilterSelect label="Child's age" icon={<Baby className="size-4 shrink-0 text-slate-500" aria-hidden />} value={String(age)} onChange={(x) => setAge(x === "any" ? "any" : Number(x))}>
+            <option value="any">Any age</option>
+            <option value="0">Under 1</option>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <option key={n} value={n}>
+                {n} {n === 1 ? "year" : "years"}
+              </option>
+            ))}
+            <option value="6">6 or older</option>
+          </FilterSelect>
+          <FilterSelect label="Where the family lives" icon={<MapPin className="size-4 shrink-0 text-slate-500" aria-hidden />} value={area} onChange={setArea}>
+            <option value="any">Any area</option>
+            {areas.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+            <option value="other">Somewhere else</option>
+          </FilterSelect>
+          <FilterSelect label="Family's language" icon={<Languages className="size-4 shrink-0 text-slate-500" aria-hidden />} value={lang} onChange={(x) => setLang(x as ClinicianLanguage | "any")}>
+            <option value="any">Any language</option>
+            {langs.map((l) => (
+              <option key={l} value={l}>
+                {LANG_NAME[l]}
+              </option>
+            ))}
+          </FilterSelect>
         </div>
       </Card>
 
@@ -171,25 +200,55 @@ function Compare() {
           </li>
         ))}
       </ol>
-      {hidden > 0 && (
-        <p className="mt-3 text-sm text-slate-500">
-          {hidden === 1 ? "1 clinic doesn't" : `${hidden} clinics don't`} list {LANG_NAME[lang as ClinicianLanguage]} and {hidden === 1 ? "is" : "are"} hidden.{" "}
-          <button type="button" onClick={() => setLang("any")} className="font-medium text-teal-700 underline underline-offset-2">
-            Show all
+      {shown.length === 0 && (
+        <Card className="mt-6">
+          <p className="font-medium text-slate-900">None of these clinics can take this child.</p>
+          <p className="mt-1 text-sm text-slate-600">
+            {age === 6 ? "Children 6 and older are usually seen through school-based services. " : ""}
+            Ontario's Preschool Speech and Language Program can tell you the program for the family's area.
+          </p>
+        </Card>
+      )}
+      {filtered && hidden.length > 0 && (
+        <div className="mt-3 text-sm text-slate-500">
+          <p className="font-medium text-slate-600">Not shown, because they can't take this child:</p>
+          <ul className="mt-1 list-disc space-y-0.5 ps-5">
+            {hidden.map((e) => (
+              <li key={e.clinicId}>
+                {e.name}: {whyNot(e, filter).map((r) => because(e, r)).join("; ")}
+              </li>
+            ))}
+          </ul>
+          <button type="button" onClick={clear} className="mt-1 font-medium text-teal-700 underline underline-offset-2">
+            Show all clinics
           </button>
-        </p>
+        </div>
       )}
 
       <Card className="mt-8">
         <CardHeading icon={Info}>Before you choose</CardHeading>
         <ul className="mt-3 list-disc space-y-2 ps-5 text-sm text-slate-700">
-          <li>Check that the family is eligible. Many publicly funded programs only take children from their own area.</li>
+          <li>Set the child's age and where the family lives above to leave out clinics that can't take them. Still confirm eligibility with the clinic.</li>
           <li>These are estimates, updated with each clinic's data. If many referrals go to one clinic, its estimate goes up at the next update.</li>
           <li>"No estimate yet" says nothing about a clinic's quality. Its history is just too short for us to check an estimate against.</li>
           <li>Only clinic-wide totals are shared here. No child's information leaves the clinic.</li>
         </ul>
       </Card>
     </div>
+  );
+}
+
+function FilterSelect({ label, icon, value, onChange, children }: { label: string; icon: ReactNode; value: string; onChange: (v: string) => void; children: ReactNode }) {
+  return (
+    <label className="block min-w-0 text-sm">
+      <span className="font-medium text-slate-800">{label}</span>
+      <span className="mt-2 flex items-center gap-2 rounded-lg border border-slate-300 bg-white py-1.5 pe-2 ps-3 transition-[border-color,box-shadow] focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-500/25">
+        {icon}
+        <select value={value} onChange={(e) => onChange(e.target.value)} className="no-field-focus w-full min-w-0 bg-transparent font-medium text-slate-900 outline-none">
+          {children}
+        </select>
+      </span>
+    </label>
   );
 }
 

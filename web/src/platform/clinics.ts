@@ -43,6 +43,10 @@ export interface ReferrerProfile {
   city: string;
   /** who the clinic takes referrals for */
   serves: string;
+  /** youngest and oldest age taken, in whole years (5 means up to the 6th birthday) */
+  ages: { from: number; to: number };
+  /** the areas families must live in to be referred here */
+  areas: string[];
   /** languages families can be seen in */
   languages: ClinicianLanguage[];
   /** how a referrer sends a referral */
@@ -92,6 +96,8 @@ export const CLINICS: ClinicSetup[] = [
     referrer: {
       city: "Waterloo",
       serves: "Children 0–5, Waterloo Region",
+      ages: { from: 0, to: 5 },
+      areas: ["Waterloo Region"],
       languages: ["en", "fr", "cmn", "yue"],
       howToRefer: "Ocean eReferral, or fax 519-555-0143",
     },
@@ -122,6 +128,8 @@ export const CLINICS: ClinicSetup[] = [
     referrer: {
       city: "Goderich",
       serves: "Children 0–5, Huron and Perth counties",
+      ages: { from: 0, to: 5 },
+      areas: ["Huron County", "Perth County"],
       languages: ["en"],
       howToRefer: "Ocean eReferral, or call 519-555-0177",
     },
@@ -145,6 +153,8 @@ export const CLINICS: ClinicSetup[] = [
     referrer: {
       city: "Ottawa",
       serves: "Children 0–5, eastern Ottawa",
+      ages: { from: 0, to: 5 },
+      areas: ["Ottawa (east)"],
       languages: ["fr", "en"],
       howToRefer: "Ocean eReferral, or fax 613-555-0189",
     },
