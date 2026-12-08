@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { addWeeks, daysBetween } from "../lib/dates";
+import { upcomingSessions } from "../lib/programs";
 import { useDemo } from "../lib/demoState";
 import { duration, useI18n, type LangCode } from "../lib/i18n";
 import type { FamilyReferralResponse, Notice } from "../lib/types";
@@ -56,7 +57,7 @@ export function FamilyReferralView({ data, compact = false }: Props) {
       <div className={compact ? "space-y-4" : "space-y-5 lg:col-span-2 lg:space-y-6"}>
         <StatusCard data={data} compact={compact} />
         {referral.status === "assessment_booked" ? <AppointmentCard data={data} /> : <EstimateCard data={data} ids={ids} />}
-        <Timeline data={data} waitId={ids.wait} />
+        <Journey data={data} />
         {!compact && <div className="hidden lg:block">{portals}</div>}
       </div>
       <aside className={compact ? "space-y-4" : "space-y-5 lg:space-y-6"}>
@@ -253,17 +254,12 @@ function EstimateCard({ data, ids }: { data: FamilyReferralResponse; ids: Ids })
       <LastChange data={data} />
       <ReadAloud text={spoken} />
 
-      <RangeBar asOf={estimate.as_of} lower={lower} upper={upper} />
+      <RangeBar asOf={estimate.as_of} lower={lower} upper={upper} waitId={ids.wait} />
 
       {long && (
         <div className="mt-5 rounded-xl bg-teal-50 p-4 text-sm text-teal-950 ring-1 ring-teal-200">
           <p className="font-medium">{t.estimate.longWaitTitle}</p>
           <p className="mt-1">{t.estimate.longWait}</p>
-          {ids.wait && (
-            <button type="button" onClick={() => jumpTo(ids.wait!)} className="mt-2 font-medium text-teal-800 underline underline-offset-2 hover:text-teal-900">
-              {t.estimate.whileYouWait}
-            </button>
-          )}
         </div>
       )}
 
@@ -289,11 +285,6 @@ function EstimateCard({ data, ids }: { data: FamilyReferralResponse; ids: Ids })
       </details>
       <HowEstimated data={data} />
 
-      {ids.wait && !long && (
-        <button type="button" onClick={() => jumpTo(ids.wait!)} className="mt-4 text-sm font-medium text-teal-700 underline underline-offset-2 hover:text-teal-800">
-          {t.estimate.whileYouWait}
-        </button>
-      )}
 
       <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
         <Clock className="size-3.5 shrink-0" aria-hidden />
@@ -313,32 +304,87 @@ function EstimateHeader() {
   );
 }
 
-/** Positions use inline-start, so the bar runs right to left in right-to-left languages. */
-function RangeBar({ asOf, lower, upper }: { asOf: string; lower: number; upper: number }) {
+/**
+ * The wait as a time bar from today: the estimated range, and along the way
+ * the steps a family can take (the next sessions of the clinic's free
+ * programs) and when the clinic may call to book. Positions use inline-start,
+ * so the bar runs right to left in right-to-left languages.
+ */
+function RangeBar({ asOf, lower, upper, waitId }: { asOf: string; lower: number; upper: number; waitId?: string }) {
   const { t, fmt } = useI18n();
   const max = Math.max(12, Math.ceil((upper + 2) / 4) * 4);
   const pct = (w: number) => `${(w / max) * 100}%`;
   const ticks = Array.from({ length: max / 4 + 1 }, (_, i) => i * 4);
+  const weeksTo = (on: string) => daysBetween(asOf, on) / 7;
+  // Only up to the far end of the range: after that the family has most likely been seen.
+  const sessions = upcomingSessions(asOf, upper);
+  const programs = { playTalk: t.wait.playTalk, screens: t.wait.screens, coffee: t.wait.coffee };
+  const callFrom = addWeeks(asOf, lower).toISOString().slice(0, 10);
+  // The sessions and the booking call, in date order.
+  const steps = [
+    ...sessions.map((x) => ({
+      key: `${x.key}-${x.on}`,
+      on: x.on,
+      dot: "bg-teal-600 dark:bg-teal-400",
+      title: `${x.weekly ? t.estimate.planNext(fmt.dayShort(x.on)) : fmt.dayShort(x.on)} · ${programs[x.key].title}`,
+      note: programs[x.key].where,
+    })),
+    { key: "call", on: callFrom, dot: "bg-indigo-600", title: `${t.estimate.planCallFrom(fmt.dayShort(callFrom))} · ${t.estimate.planCall}`, note: t.estimate.planCallNote },
+  ].sort((a, b) => a.on.localeCompare(b.on));
 
   return (
-    <div className="mt-6" aria-hidden>
-      <div className="relative h-3 rounded-full bg-slate-100">
-        <div className="absolute inset-y-0 rounded-full bg-indigo-500/80" style={{ insetInlineStart: pct(lower), width: `calc(${pct(upper)} - ${pct(lower)})` }} />
-        <div className="absolute -top-1.5 h-6 w-1 -translate-x-1/2 rounded bg-slate-800 rtl:translate-x-1/2" style={{ insetInlineStart: 0 }} />
+    <div className="mt-6">
+      <div aria-hidden>
+        {/* Steps along the way: a dot for each session a family could join, and where booking calls may start. */}
+        <div className="relative mb-1.5 h-2.5">
+          {sessions.map((x) => (
+            <span
+              key={`${x.key}-${x.on}`}
+              className="absolute top-0 size-2.5 -translate-x-1/2 rounded-full bg-teal-600 ring-2 ring-white rtl:translate-x-1/2 dark:bg-teal-400"
+              style={{ insetInlineStart: pct(weeksTo(x.on)) }}
+            />
+          ))}
+          <span className="absolute top-0 size-2.5 -translate-x-1/2 rounded-full bg-indigo-600 ring-2 ring-white rtl:translate-x-1/2" style={{ insetInlineStart: pct(lower) }} />
+        </div>
+        <div className="relative h-3 rounded-full bg-slate-100">
+          <div className="absolute inset-y-0 rounded-full bg-indigo-500/80" style={{ insetInlineStart: pct(lower), width: `calc(${pct(upper)} - ${pct(lower)})` }} />
+          <div className="absolute -top-1.5 h-6 w-1 -translate-x-1/2 rounded bg-slate-800 rtl:translate-x-1/2" style={{ insetInlineStart: 0 }} />
+        </div>
+        <div className="relative mt-2 h-8 text-xs text-slate-500">
+          {ticks.map((tick) => (
+            <span
+              key={tick}
+              className={`absolute whitespace-nowrap ${
+                tick === 0 ? "font-medium text-slate-800" : tick === max ? "-translate-x-full rtl:translate-x-full" : "-translate-x-1/2 rtl:translate-x-1/2"
+              }`}
+              style={{ insetInlineStart: pct(tick) }}
+            >
+              {tick === 0 ? t.estimate.today : t.units.wk(tick)}
+              <span className="block text-[10px] text-slate-400">{fmt.short(addWeeks(asOf, tick))}</span>
+            </span>
+          ))}
+        </div>
       </div>
-      <div className="relative mt-2 h-8 text-xs text-slate-500">
-        {ticks.map((tick) => (
-          <span
-            key={tick}
-            className={`absolute whitespace-nowrap ${
-              tick === 0 ? "font-medium text-slate-800" : tick === max ? "-translate-x-full rtl:translate-x-full" : "-translate-x-1/2 rtl:translate-x-1/2"
-            }`}
-            style={{ insetInlineStart: pct(tick) }}
-          >
-            {tick === 0 ? t.estimate.today : t.units.wk(tick)}
-            <span className="block text-[10px] text-slate-400">{fmt.short(addWeeks(asOf, tick))}</span>
-          </span>
-        ))}
+
+      {/* The same steps in words, in date order. */}
+      <div className="mt-3 rounded-xl border border-slate-200 bg-white/70 p-4">
+        <p className="text-sm font-medium text-slate-900">{t.estimate.planTitle}</p>
+        <ol className="mt-2 space-y-2.5 text-sm">
+          {steps.map((x) => (
+            <li key={x.key} className="flex gap-2.5">
+              <span className={`mt-1.5 size-2.5 shrink-0 rounded-full ${x.dot}`} aria-hidden />
+              <span className="min-w-0">
+                <span className="block font-medium text-slate-900">{x.title}</span>
+                <span className="block text-slate-500">{x.note}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+        {waitId && (
+          <button type="button" onClick={() => jumpTo(waitId)} className="mt-3 text-sm font-medium text-teal-700 underline underline-offset-2 hover:text-teal-800">
+            {t.estimate.planMore}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -409,83 +455,36 @@ function ReadAloud({ text }: { text: string }) {
   );
 }
 
-type Step = { label: string; when?: string; detail?: ReactNode; state: "done" | "current" | "todo" };
-
-/**
- * The referral as a timeline: what has happened (received, holds, every
- * estimate update with its reason), where the family is today and what they
- * can do now, and what comes next. Confirmed dates come from the clinic;
- * the "most likely" window is the estimate.
- */
-function Timeline({ data, waitId }: { data: FamilyReferralResponse; waitId?: string }) {
+function Journey({ data }: { data: FamilyReferralResponse }) {
   const { t, fmt } = useI18n();
-  const { referral, appointment, estimate } = data;
+  const { referral, appointment } = data;
   const booked = referral.status === "assessment_booked";
-  // Oldest first; only the last few, so a long wait doesn't make a long list.
-  const updates = useMyNotices(referral.id).slice(0, 5).reverse();
-
-  const past: Step[] = [{ label: t.steps.received, when: fmt.long(referral.received_on), state: "done" }];
-  if (referral.hold) {
-    past.push({
-      label: t.steps.holdStarted,
-      when: fmt.long(referral.hold.start),
-      detail: referral.hold.reason ? (t.status.holdReasons[referral.hold.reason] ?? referral.hold.reason) : undefined,
-      state: "done",
-    });
-    if (referral.hold.end) past.push({ label: t.steps.holdEnded, when: fmt.long(referral.hold.end), state: "done" });
-  }
-  for (const n of updates) {
-    past.push({
-      label: n.kind === "estimate_ready" ? t.steps.estimateReady : n.kind === "estimate_changed" && n.range ? t.steps.estimateChanged(n.range) : t.steps.estimatePaused,
-      when: fmt.stamp(n.at),
-      detail: n.kind === "estimate_ready" && n.range ? t.notify.bodyReady(n.range) : n.cause ? causeText(t, n.cause) : undefined,
-      state: "done",
-    });
-  }
-
-  const range = estimate.status === "available" ? estimate.range_weeks : null;
-  const now: Step = booked
-    ? {
-        label: t.steps.booked,
-        when: referral.appointment_on ? t.steps.bookedFor(fmt.long(referral.appointment_on)) : undefined,
-        state: "current",
-      }
-    : {
-        label: t.steps.today,
-        when: referral.status === "on_hold" ? t.steps.waitlistHold : t.steps.waitlist,
-        detail: (
-          <>
-            {t.steps.todayDo}{" "}
-            {waitId && (
-              <button type="button" onClick={() => jumpTo(waitId)} className="font-medium text-teal-700 underline underline-offset-2 hover:text-teal-800">
-                {t.steps.todayLink}
-              </button>
-            )}
-          </>
-        ),
-        state: "current",
-      };
-  const next: Step[] = booked
-    ? [{ label: t.steps.assessment, detail: appointment?.clinician ? t.steps.withName(appointment.clinician.name) : t.steps.withSlp, state: "todo" }]
-    : [
-        { label: t.steps.booked, detail: t.steps.clinicContacts, state: "todo" },
-        {
-          label: t.steps.assessment,
-          when: range ? t.steps.likely(fmt.long(addWeeks(estimate.as_of, range.lower)), fmt.long(addWeeks(estimate.as_of, range.upper))) : undefined,
-          detail: t.steps.withSlp,
-          state: "todo",
-        },
-      ];
-  const steps = [...past, now, ...next];
+  const steps = [
+    { label: t.steps.received, detail: fmt.long(referral.received_on), state: "done" },
+    {
+      label: referral.status === "on_hold" ? t.steps.waitlistHold : t.steps.waitlist,
+      detail: booked ? t.steps.done : t.steps.here,
+      state: booked ? "done" : "current",
+    },
+    {
+      label: t.steps.booked,
+      detail: booked && referral.appointment_on ? t.steps.bookedFor(fmt.long(referral.appointment_on)) : t.steps.clinicContacts,
+      state: booked ? "current" : "todo",
+    },
+    { label: t.steps.assessment, detail: appointment?.clinician ? t.steps.withName(appointment.clinician.name) : t.steps.withSlp, state: "todo" },
+  ] as const;
 
   return (
     <Card tour="steps">
       <CardHeading icon={Route}>{t.steps.heading}</CardHeading>
-      <ol className="mt-4">
+      <ol className="mt-4 grid gap-0 sm:grid-cols-4 sm:gap-3">
         {steps.map((s, i) => (
-          <li key={`${s.label}-${i}`} className="relative flex gap-3 pb-5 last:pb-0">
+          <li key={s.label} className="relative flex gap-3 pb-5 last:pb-0 sm:flex-col sm:pb-0">
             {i < steps.length - 1 && (
-              <span className={`absolute start-[11px] top-6 h-[calc(100%-1.5rem)] w-0.5 ${s.state === "done" ? "bg-teal-500" : "bg-slate-200"}`} aria-hidden />
+              <span
+                className={`absolute start-[11px] top-6 h-[calc(100%-1.5rem)] w-0.5 sm:start-6 sm:top-[11px] sm:h-0.5 sm:w-[calc(100%-0.75rem)] ${s.state === "done" ? "bg-teal-500" : "bg-slate-200"}`}
+                aria-hidden
+              />
             )}
             <span
               className={`relative z-10 grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${
@@ -495,17 +494,12 @@ function Timeline({ data, waitId }: { data: FamilyReferralResponse; waitId?: str
                     ? "bg-white text-teal-800 ring-4 ring-teal-600/80 dark:ring-teal-400/80"
                     : "bg-slate-200 text-slate-500"
               }`}
-              aria-hidden
             >
-              {s.state === "done" ? "✓" : s.state === "current" ? "•" : ""}
+              {s.state === "done" ? "✓" : i + 1}
             </span>
-            <div className="min-w-0">
-              <p className={`font-medium ${s.state === "todo" ? "text-slate-500" : "text-slate-900"}`}>
-                {s.label}
-                {s.state === "current" && <span className="ms-2 rounded-full bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-800 ring-1 ring-teal-200">{t.steps.here}</span>}
-              </p>
-              {s.when && <p className={`text-sm ${s.state === "current" ? "font-semibold text-slate-900" : "text-slate-500"}`}>{s.when}</p>}
-              {s.detail && <p className="mt-0.5 text-sm text-slate-600">{s.detail}</p>}
+            <div>
+              <p className={`font-medium ${s.state === "todo" ? "text-slate-500" : "text-slate-900"}`}>{s.label}</p>
+              <p className={`text-sm ${s.state === "current" ? "font-semibold text-slate-900" : "text-slate-500"}`}>{s.detail}</p>
             </div>
           </li>
         ))}

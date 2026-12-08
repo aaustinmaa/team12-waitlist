@@ -60,6 +60,8 @@ export interface Formatters {
   long: (d: string | Date) => string;
   short: (d: string | Date) => string;
   weekday: (d: string | Date) => string;
+  /** "Sat, Nov 14": a day in the next few weeks, without the year */
+  dayShort: (d: string | Date) => string;
   /** "10:30" clinic time -> the locale's way of writing it */
   time: (hhmm: string) => string;
   /** an ISO timestamp, in the viewer's own time zone */
@@ -71,12 +73,14 @@ function formatters(locale: string): Formatters {
   const long = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
   const short = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const dayShort = new Intl.DateTimeFormat(locale, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
   const stamp = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   return {
     long: (d) => long.format(day(d)),
     short: (d) => short.format(day(d)),
     weekday: (d) => weekday.format(day(d)),
+    dayShort: (d) => dayShort.format(day(d)),
     time: (hhmm) => time.format(new Date(`2000-01-01T${hhmm}:00Z`)),
     stamp: (iso) => stamp.format(new Date(iso)),
   };
