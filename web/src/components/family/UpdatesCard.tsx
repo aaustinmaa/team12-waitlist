@@ -4,7 +4,7 @@ import { contactDetails, normalize, type ContactField } from "../../lib/contact"
 import { useDemo } from "../../lib/demoState";
 import { useI18n, type Dict } from "../../lib/i18n";
 import { CHANNELS, DEFAULT_PREFS } from "../../lib/notifications";
-import type { Channel, FamilyReferralResponse, Notice } from "../../lib/types";
+import type { ChangeCause, Channel, FamilyReferralResponse, Notice } from "../../lib/types";
 import { btn, Card, CardHeading, Switch } from "../ui";
 
 const ICON = { email: Mail, sms: MessageSquare, browser: MonitorSmartphone } as const;
@@ -21,7 +21,33 @@ export function noticeText(t: Dict, n: Notice) {
       : n.kind === "estimate_changed" && n.range && n.previous
         ? t.notify.bodyChanged(n.range, n.previous)
         : t.notify.bodyPaused;
-  return { title: t.notify.title[n.kind], body };
+  const why = n.cause ? causeText(t, n.cause) : "";
+  // Chinese runs sentences together without a space.
+  const gap = /[。）]$/.test(body) ? "" : " ";
+  return { title: t.notify.title[n.kind], body: why ? `${body}${gap}${why}` : body, why };
+}
+
+/** The one line on why a range moved, in the family's language. */
+export function causeText(t: Dict, c: ChangeCause): string {
+  const w = t.notify.cause;
+  switch (c.kind) {
+    case "ahead_raised":
+      return w.ahead_raised(c.n);
+    case "ahead_lowered":
+      return w.ahead_lowered(c.n);
+    case "own_priority":
+      return c.up ? w.own_up : w.own_down;
+    case "joined_ahead":
+      return w.joined_ahead(c.n);
+    case "capacity":
+      return c.more ? w.capacity_more : w.capacity_less;
+    case "import_urgent":
+      return w.import_urgent(c.n);
+    case "import_seen":
+      return w.import_seen(c.n);
+    case "import":
+      return w.import;
+  }
 }
 
 export const browserNotifications = {

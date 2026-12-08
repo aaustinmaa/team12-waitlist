@@ -14,14 +14,17 @@ import {
   Phone,
   Route,
   Sparkles,
+  Square,
+  Volume2,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { addWeeks, daysBetween } from "../lib/dates";
-import { duration, useI18n } from "../lib/i18n";
-import type { FamilyReferralResponse } from "../lib/types";
+import { useDemo } from "../lib/demoState";
+import { duration, useI18n, type LangCode } from "../lib/i18n";
+import type { FamilyReferralResponse, Notice } from "../lib/types";
 import { AppointmentCard } from "./family/AppointmentCard";
 import { PortalsCard, WhileYouWait } from "./family/Resources";
-import { OPEN_NOTIFY_SETTINGS, UpdatesCard, useActiveChannels } from "./family/UpdatesCard";
+import { causeText, OPEN_NOTIFY_SETTINGS, UpdatesCard, useActiveChannels } from "./family/UpdatesCard";
 import { btn, Card, CardHeading, jumpTo, Tag } from "./ui";
 
 interface Props {
@@ -53,7 +56,7 @@ export function FamilyReferralView({ data, compact = false }: Props) {
       <div className={compact ? "space-y-4" : "space-y-5 lg:col-span-2 lg:space-y-6"}>
         <StatusCard data={data} compact={compact} />
         {referral.status === "assessment_booked" ? <AppointmentCard data={data} /> : <EstimateCard data={data} ids={ids} />}
-        <Journey data={data} />
+        <Timeline data={data} waitId={ids.wait} />
         {!compact && <div className="hidden lg:block">{portals}</div>}
       </div>
       <aside className={compact ? "space-y-4" : "space-y-5 lg:space-y-6"}>
@@ -200,6 +203,7 @@ function EstimateCard({ data, ids }: { data: FamilyReferralResponse; ids: Ids })
           <div>
             <p className="text-xl font-semibold text-slate-900">{t.estimate.noneTitle}</p>
             <p className="mt-1 text-slate-600">{t.estimate.none[reason]}</p>
+            <ReadAloud text={[t.estimate.noneTitle, t.estimate.none[reason], t.estimate.keptTitle, t.estimate.keptBody, when ?? ""].join(" ")} />
           </div>
         </div>
         <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-700 ring-1 ring-slate-200">
@@ -231,6 +235,14 @@ function EstimateCard({ data, ids }: { data: FamilyReferralResponse; ids: Ids })
   const { lower, upper } = estimate.range_weeks;
   const from = addWeeks(estimate.as_of, lower);
   const to = addWeeks(estimate.as_of, upper);
+  const long = upper >= LONG_WAIT_WEEKS;
+  const spoken = [
+    t.estimate.lead,
+    t.estimate.range(estimate.range_weeks),
+    t.estimate.between(fmt.long(from), fmt.long(to)),
+    long ? `${t.estimate.longWaitTitle} ${t.estimate.longWait}` : "",
+    `${t.estimate.notAppointment} ${t.estimate.message}`,
+  ].join(" ");
 
   return (
     <Card dashed tour="estimate">
@@ -238,8 +250,22 @@ function EstimateCard({ data, ids }: { data: FamilyReferralResponse; ids: Ids })
       <p className="mt-4 text-slate-600">{t.estimate.lead}</p>
       <p className="mt-1 text-3xl font-bold tracking-tight text-indigo-950 sm:text-4xl rtl:tracking-normal">{t.estimate.range(estimate.range_weeks)}</p>
       <p className="mt-2 text-slate-700">{t.estimate.between(fmt.long(from), fmt.long(to))}</p>
+      <LastChange data={data} />
+      <ReadAloud text={spoken} />
 
       <RangeBar asOf={estimate.as_of} lower={lower} upper={upper} />
+
+      {long && (
+        <div className="mt-5 rounded-xl bg-teal-50 p-4 text-sm text-teal-950 ring-1 ring-teal-200">
+          <p className="font-medium">{t.estimate.longWaitTitle}</p>
+          <p className="mt-1">{t.estimate.longWait}</p>
+          {ids.wait && (
+            <button type="button" onClick={() => jumpTo(ids.wait!)} className="mt-2 font-medium text-teal-800 underline underline-offset-2 hover:text-teal-900">
+              {t.estimate.whileYouWait}
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="mt-5 flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-950 ring-1 ring-amber-200">
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -263,7 +289,7 @@ function EstimateCard({ data, ids }: { data: FamilyReferralResponse; ids: Ids })
       </details>
       <HowEstimated data={data} />
 
-      {ids.wait && (
+      {ids.wait && !long && (
         <button type="button" onClick={() => jumpTo(ids.wait!)} className="mt-4 text-sm font-medium text-teal-700 underline underline-offset-2 hover:text-teal-800">
           {t.estimate.whileYouWait}
         </button>
@@ -318,36 +344,148 @@ function RangeBar({ asOf, lower, upper }: { asOf: string; lower: number; upper: 
   );
 }
 
-function Journey({ data }: { data: FamilyReferralResponse }) {
+/** Ranges whose far end is this many weeks or more get a few kind words and a pointer to what families can do now. */
+const LONG_WAIT_WEEKS = 12;
+
+/** This referral's updates, newest first. */
+function useMyNotices(id: string): Notice[] {
+  const { state } = useDemo();
+  return state.notices.filter((n) => n.referral_id === id);
+}
+
+/** Under the range: when it last moved, what it was, and why. */
+function LastChange({ data }: { data: FamilyReferralResponse }) {
+  const { t, fmt, lang } = useI18n();
+  const last = useMyNotices(data.referral.id)[0];
+  const r = data.estimate.range_weeks;
+  // Only while the change is still what the family sees.
+  if (!last || last.kind !== "estimate_changed" || !last.previous || !last.range || !r || last.range.lower !== r.lower || last.range.upper !== r.upper) return null;
+  return (
+    <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700 ring-1 ring-slate-200">
+      <span className="font-medium text-slate-900">{t.estimate.lastChange(fmt.stamp(last.at), last.previous)}</span>
+      {/* Chinese runs sentences together without a space. */}
+      {last.cause && <>{lang.startsWith("zh") ? "" : " "}{causeText(t, last.cause)}</>}
+    </p>
+  );
+}
+
+const SPEECH_LANG: Record<LangCode, string> = { en: "en-CA", fr: "fr-CA", es: "es", ar: "ar", "zh-Hans": "zh-CN", "zh-Hant": "zh-HK" };
+
+/** Reads the estimate out loud in the page's language, with the browser's own voices. Hidden where the browser can't speak. */
+function ReadAloud({ text }: { text: string }) {
+  const { t, lang } = useI18n();
+  const [speaking, setSpeaking] = useState(false);
+  const supported = typeof window !== "undefined" && "speechSynthesis" in window;
+  useEffect(() => () => void (supported && window.speechSynthesis.cancel()), [supported]);
+  useEffect(() => {
+    if (supported) window.speechSynthesis.cancel();
+    setSpeaking(false);
+  }, [lang, supported]);
+  if (!supported) return null;
+  const toggle = () => {
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    if (speaking) return setSpeaking(false);
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = SPEECH_LANG[lang];
+    const voice = synth.getVoices().find((v) => v.lang.toLowerCase().startsWith(SPEECH_LANG[lang].toLowerCase().slice(0, 2)) && v.lang.toLowerCase().includes(SPEECH_LANG[lang].slice(3).toLowerCase()))
+      ?? synth.getVoices().find((v) => v.lang.toLowerCase().startsWith(SPEECH_LANG[lang].slice(0, 2).toLowerCase()));
+    if (voice) u.voice = voice;
+    u.rate = 0.95;
+    u.onend = u.onerror = () => setSpeaking(false);
+    setSpeaking(true);
+    synth.speak(u);
+  };
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-pressed={speaking}
+      className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50"
+    >
+      {speaking ? <Square className="size-4" aria-hidden /> : <Volume2 className="size-4" aria-hidden />}
+      {speaking ? t.estimate.stopReading : t.estimate.readAloud}
+    </button>
+  );
+}
+
+type Step = { label: string; when?: string; detail?: ReactNode; state: "done" | "current" | "todo" };
+
+/**
+ * The referral as a timeline: what has happened (received, holds, every
+ * estimate update with its reason), where the family is today and what they
+ * can do now, and what comes next. Confirmed dates come from the clinic;
+ * the "most likely" window is the estimate.
+ */
+function Timeline({ data, waitId }: { data: FamilyReferralResponse; waitId?: string }) {
   const { t, fmt } = useI18n();
-  const { referral, appointment } = data;
+  const { referral, appointment, estimate } = data;
   const booked = referral.status === "assessment_booked";
-  const steps = [
-    { label: t.steps.received, detail: fmt.long(referral.received_on), state: "done" },
-    {
-      label: referral.status === "on_hold" ? t.steps.waitlistHold : t.steps.waitlist,
-      detail: booked ? t.steps.done : t.steps.here,
-      state: booked ? "done" : "current",
-    },
-    {
-      label: t.steps.booked,
-      detail: booked && referral.appointment_on ? t.steps.bookedFor(fmt.long(referral.appointment_on)) : t.steps.clinicContacts,
-      state: booked ? "current" : "todo",
-    },
-    { label: t.steps.assessment, detail: appointment?.clinician ? t.steps.withName(appointment.clinician.name) : t.steps.withSlp, state: "todo" },
-  ] as const;
+  // Oldest first; only the last few, so a long wait doesn't make a long list.
+  const updates = useMyNotices(referral.id).slice(0, 5).reverse();
+
+  const past: Step[] = [{ label: t.steps.received, when: fmt.long(referral.received_on), state: "done" }];
+  if (referral.hold) {
+    past.push({
+      label: t.steps.holdStarted,
+      when: fmt.long(referral.hold.start),
+      detail: referral.hold.reason ? (t.status.holdReasons[referral.hold.reason] ?? referral.hold.reason) : undefined,
+      state: "done",
+    });
+    if (referral.hold.end) past.push({ label: t.steps.holdEnded, when: fmt.long(referral.hold.end), state: "done" });
+  }
+  for (const n of updates) {
+    past.push({
+      label: n.kind === "estimate_ready" ? t.steps.estimateReady : n.kind === "estimate_changed" && n.range ? t.steps.estimateChanged(n.range) : t.steps.estimatePaused,
+      when: fmt.stamp(n.at),
+      detail: n.kind === "estimate_ready" && n.range ? t.notify.bodyReady(n.range) : n.cause ? causeText(t, n.cause) : undefined,
+      state: "done",
+    });
+  }
+
+  const range = estimate.status === "available" ? estimate.range_weeks : null;
+  const now: Step = booked
+    ? {
+        label: t.steps.booked,
+        when: referral.appointment_on ? t.steps.bookedFor(fmt.long(referral.appointment_on)) : undefined,
+        state: "current",
+      }
+    : {
+        label: t.steps.today,
+        when: referral.status === "on_hold" ? t.steps.waitlistHold : t.steps.waitlist,
+        detail: (
+          <>
+            {t.steps.todayDo}{" "}
+            {waitId && (
+              <button type="button" onClick={() => jumpTo(waitId)} className="font-medium text-teal-700 underline underline-offset-2 hover:text-teal-800">
+                {t.steps.todayLink}
+              </button>
+            )}
+          </>
+        ),
+        state: "current",
+      };
+  const next: Step[] = booked
+    ? [{ label: t.steps.assessment, detail: appointment?.clinician ? t.steps.withName(appointment.clinician.name) : t.steps.withSlp, state: "todo" }]
+    : [
+        { label: t.steps.booked, detail: t.steps.clinicContacts, state: "todo" },
+        {
+          label: t.steps.assessment,
+          when: range ? t.steps.likely(fmt.long(addWeeks(estimate.as_of, range.lower)), fmt.long(addWeeks(estimate.as_of, range.upper))) : undefined,
+          detail: t.steps.withSlp,
+          state: "todo",
+        },
+      ];
+  const steps = [...past, now, ...next];
 
   return (
     <Card tour="steps">
       <CardHeading icon={Route}>{t.steps.heading}</CardHeading>
-      <ol className="mt-4 grid gap-0 sm:grid-cols-4 sm:gap-3">
+      <ol className="mt-4">
         {steps.map((s, i) => (
-          <li key={s.label} className="relative flex gap-3 pb-5 last:pb-0 sm:flex-col sm:pb-0">
+          <li key={`${s.label}-${i}`} className="relative flex gap-3 pb-5 last:pb-0">
             {i < steps.length - 1 && (
-              <span
-                className={`absolute start-[11px] top-6 h-[calc(100%-1.5rem)] w-0.5 sm:start-6 sm:top-[11px] sm:h-0.5 sm:w-[calc(100%-0.75rem)] ${s.state === "done" ? "bg-teal-500" : "bg-slate-200"}`}
-                aria-hidden
-              />
+              <span className={`absolute start-[11px] top-6 h-[calc(100%-1.5rem)] w-0.5 ${s.state === "done" ? "bg-teal-500" : "bg-slate-200"}`} aria-hidden />
             )}
             <span
               className={`relative z-10 grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${
@@ -357,12 +495,17 @@ function Journey({ data }: { data: FamilyReferralResponse }) {
                     ? "bg-white text-teal-800 ring-4 ring-teal-600/80 dark:ring-teal-400/80"
                     : "bg-slate-200 text-slate-500"
               }`}
+              aria-hidden
             >
-              {s.state === "done" ? "✓" : i + 1}
+              {s.state === "done" ? "✓" : s.state === "current" ? "•" : ""}
             </span>
-            <div>
-              <p className={`font-medium ${s.state === "todo" ? "text-slate-500" : "text-slate-900"}`}>{s.label}</p>
-              <p className={`text-sm ${s.state === "current" ? "font-semibold text-slate-900" : "text-slate-500"}`}>{s.detail}</p>
+            <div className="min-w-0">
+              <p className={`font-medium ${s.state === "todo" ? "text-slate-500" : "text-slate-900"}`}>
+                {s.label}
+                {s.state === "current" && <span className="ms-2 rounded-full bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-800 ring-1 ring-teal-200">{t.steps.here}</span>}
+              </p>
+              {s.when && <p className={`text-sm ${s.state === "current" ? "font-semibold text-slate-900" : "text-slate-500"}`}>{s.when}</p>}
+              {s.detail && <p className="mt-0.5 text-sm text-slate-600">{s.detail}</p>}
             </div>
           </li>
         ))}

@@ -40,6 +40,30 @@ describe("staff waitlist", () => {
     expect(d.notices.some((n) => n.kind === "estimate_changed")).toBe(true);
   });
 
+  it("an update says why the range moved, and only with a reason that fits", () => {
+    const told = toldByAll(listQueue(base));
+    const more = makeView("maple-grove", nov13, ops({ extraSlots: 3 }));
+    const d = diffNotices(told, listQueue(more), {}, new Date("2026-11-22T12:00:00Z"), [{ type: "capacity", delta: 3 }]);
+    const changed = d.notices.filter((n) => n.kind === "estimate_changed");
+    expect(changed.length).toBeGreaterThan(0);
+    expect(changed.every((n) => n.cause?.kind === "capacity" && n.cause.more)).toBe(true);
+    // Less capacity can't explain a shorter wait: no reason is better than a wrong one.
+    const wrong = diffNotices(told, listQueue(more), {}, new Date("2026-11-22T12:00:00Z"), [{ type: "capacity", delta: -3 }]);
+    expect(wrong.notices.filter((n) => n.kind === "estimate_changed").every((n) => !n.cause)).toBe(true);
+  });
+
+  it("a child raised to urgent is named as the reason for the families they pass", () => {
+    const rows = listQueue(base).filter((r) => r.position !== null && r.estimate.range_weeks);
+    const last = rows.sort((a, b) => b.position! - a.position!)[0];
+    const told = toldByAll(listQueue(base));
+    const up = makeView("maple-grove", nov13, ops({ priority: { [last.id]: "urgent" } }));
+    const d = diffNotices(told, listQueue(up), {}, new Date("2026-11-22T12:00:00Z"), [{ type: "priority", id: last.id, from: "standard", to: "urgent" }]);
+    const longer = d.notices.filter((n) => n.kind === "estimate_changed" && n.range!.upper > n.previous!.upper);
+    expect(longer.every((n) => n.cause?.kind === "ahead_raised" && n.cause.n === 1)).toBe(true);
+    const own = d.notices.find((n) => n.referral_id === last.id && n.kind === "estimate_changed");
+    if (own) expect(own.cause).toEqual({ kind: "own_priority", up: true });
+  });
+
   it("raising a priority moves a referral ahead", () => {
     const row = listQueue(base).filter((r) => r.position !== null && r.priority === "standard").sort((a, b) => b.position! - a.position!)[0];
     const up = makeView("maple-grove", nov13, ops({ priority: { [row.id]: "urgent" } }));

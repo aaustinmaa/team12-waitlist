@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router";
-import { Check, Copy, Languages, LogOut, Mail, X } from "lucide-react";
+import { Check, Copy, House, Languages, LogOut, Mail, X } from "lucide-react";
 import { Brand, DemoFooter, ThemeButton } from "../../components/ThemeButton";
 import { PageSkeleton, SkipLink, useScrolled } from "../../components/ui";
 import { LANGS, useI18n, type LangCode } from "../../lib/i18n";
@@ -27,6 +27,8 @@ export function FamilyShell() {
   if (HOSTED && p.state.sync?.loading) return <PageSkeleton />;
   if (!signedIn && pathname !== "/") return <Navigate to="/" replace />;
   if (signedIn && pathname === "/") return <Navigate to="/my" replace />;
+  // On a referral page the header carries a way home; on phones the brand name gives it room.
+  const showHome = signedIn && pathname !== "/my";
 
   return (
     <div className="flex min-h-dvh flex-col bg-wash pt-16 print:pt-0" dir={dir} lang={lang}>
@@ -38,9 +40,20 @@ export function FamilyShell() {
       >
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
           <Link to={signedIn ? "/my" : "/"} className="shrink-0" aria-label="ClearWait">
-            {/* Under 360px (e.g. iPhone SE 1st gen) only the logo fits next to the switches and sign-out. */}
-            <Brand sub={ft.appSub} textClassName="max-[359px]:hidden" />
+            {/* Under 360px (e.g. iPhone SE 1st gen), or under 480px when the home button is shown, only the logo fits next to the switches and sign-out. */}
+            <Brand sub={ft.appSub} textClassName={showHome ? "max-[479px]:hidden" : "max-[359px]:hidden"} />
           </Link>
+          {/* A clear way home from any referral page. Phones: an icon with a label for screen readers. */}
+          {showHome && (
+            <Link
+              to="/my"
+              title={ft.homeTitle}
+              className="flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-teal-800 ring-1 ring-inset ring-teal-200 hover:bg-teal-50 sm:px-2.5"
+            >
+              <House className="size-4" aria-hidden />
+              <span className="sr-only sm:not-sr-only">{ft.homeTitle}</span>
+            </Link>
+          )}
           <div className="ms-auto flex items-center gap-1 sm:gap-1.5">
             <label
               data-tour="language"
