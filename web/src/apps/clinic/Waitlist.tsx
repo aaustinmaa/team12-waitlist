@@ -14,6 +14,7 @@ import {
   Search,
   SearchX,
   SlidersHorizontal,
+  ChevronDown,
   ShieldCheck,
   X,
 } from "lucide-react";
@@ -22,6 +23,8 @@ import { useDemo } from "../../lib/demoState";
 import { fmtLong, fmtShort } from "../../lib/dates";
 import { PRIORITIES, type Notice, type Priority, type StaffRow } from "../../lib/types";
 import { FamilyReferralView } from "../../components/FamilyReferralView";
+import { causeText } from "../../components/family/UpdatesCard";
+import en from "../../lib/i18n/en";
 import {
   btn,
   Card,
@@ -89,6 +92,8 @@ function WaitlistBody({ v }: { v: ClinicView }) {
   const [query, setQuery] = useState("");
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  // Planning tools start folded, unless a capacity scenario is on and staff need to see it.
+  const [toolsOpen, setToolsOpen] = useState(() => state.extraSlots !== 0);
 
   const counts = Object.fromEntries(FILTERS.map((f) => [f.key, rows.filter(f.test).length])) as Record<Filter, number>;
   const active = FILTERS.find((f) => f.key === filter)!;
@@ -133,49 +138,27 @@ function WaitlistBody({ v }: { v: ClinicView }) {
         </p>
       )}
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-3 lg:gap-6">
-        <ScenarioCard extra={state.extraSlots} setExtra={setExtraSlots} baseline={v.model.params.meanThroughput} canEdit={canEdit} />
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:col-span-2 xl:grid-cols-4">
+      {state.extraSlots !== 0 && (
+        <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <span>
+            <strong>Capacity scenario on ({state.extraSlots > 0 ? "+" : ""}
+            {state.extraSlots} a week).</strong> Families' estimates now assume this change.
+          </span>
+          <button type="button" onClick={() => setExtraSlots(0)} disabled={!canEdit} className={`font-semibold underline ${DISABLED}`}>
+            Back to 0
+          </button>
+          <button type="button" onClick={() => setToolsOpen(true)} className="font-semibold underline">
+            Open planning tools
+          </button>
+        </p>
+      )}
+
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {/* Children counted, so the figures are ink; the icon carries the status colour used in the table below. */}
           <StatCard icon={ListOrdered} label="Ready to book" value={counts.ready} sub="in line for a first assessment" accent="wait" />
           <StatCard icon={FileWarning} label="Needs intake info" value={counts.intake} sub="no estimate shown to family" accent="attention" />
           <StatCard icon={PauseCircle} label="On hold" value={counts.hold} sub="still on the waitlist" accent="attention" />
           <StatCard icon={CalendarCheck} label="Booked" value={counts.booked} sub="first assessment scheduled" accent="quality" />
-          <div className="col-span-2 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 xl:col-span-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium text-slate-700">
-                {v.model.gate.familyVisible ? "A family referred today would be told" : "Range for a family referred today (staff only until the estimates pass the back-test)"}
-              </p>
-              <p className="flex items-center gap-1 text-xs text-slate-500">
-                <ArrowDown className="size-3.5" aria-hidden /> Line order: urgent, then high, then standard
-              </p>
-            </div>
-            {/* Same size for every priority: the colour, icon and order say which is which. */}
-            <dl className="mt-3 grid gap-2 sm:grid-cols-3">
-              {PRIORITIES.map((p, i) => {
-                const Icon = PRIORITY_ICON[p];
-                return (
-                  <div key={p} className={`rounded-xl border-s-4 bg-white px-3 py-2.5 ${PRIORITY_STYLE[p].edge}`}>
-                    <dt className={`flex items-center gap-1.5 text-xs font-semibold ${PRIORITY_STYLE[p].text}`}>
-                      <Icon className="size-3.5" aria-hidden />
-                      {i + 1}. {PRIORITY_LABEL[p]} priority
-                    </dt>
-                    <dd className="mt-0.5 text-xl font-semibold tracking-tight text-indigo-800">
-                      {newRange[p] ? `${newRange[p]!.lower}–${newRange[p]!.upper} wk` : "Too long to estimate"}
-                    </dd>
-                    <dd className="text-xs text-slate-500">{PRIORITY_ORDER_NOTE[p]}</dd>
-                  </div>
-                );
-              })}
-            </dl>
-            <p className="mt-2 text-sm text-slate-500">
-              {state.extraSlots === 0
-                ? `based on how this clinic's line actually moved over the last ${v.model.params.windowWeeks} weeks.`
-                : `if the clinic offers ${state.extraSlots > 0 ? "+" : ""}${state.extraSlots} first assessments a week compared with recent weeks.`}{" "}
-              Higher priorities join the line ahead of standard referrals.
-            </p>
-          </div>
-        </div>
       </div>
 
       <Card className="mt-6 !p-0">
@@ -349,8 +332,64 @@ function WaitlistBody({ v }: { v: ClinicView }) {
         )}
       </Card>
 
-      <Outbox notices={state.notices} />
-      <PriorityLog log={state.priorityLog} />
+      {/* Second-level tools: useful, but not needed for the day's work, so folded away under the list. */}
+      <details
+        open={toolsOpen}
+        onToggle={(e) => setToolsOpen((e.currentTarget as HTMLDetailsElement).open)}
+        className="group mt-6 rounded-2xl border border-slate-200 bg-white"
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl p-4 hover:bg-slate-50 sm:p-5">
+          <span className="flex items-start gap-3">
+            <IconBadge icon={SlidersHorizontal} />
+            <span>
+              <span className="block text-lg font-semibold text-slate-900">Planning tools and records</span>
+              <span className="block text-sm text-slate-500">Capacity scenario, what a family referred today is told, updates sent to families, and priority changes.</span>
+            </span>
+          </span>
+          <ChevronDown className="size-5 shrink-0 text-slate-500 transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="border-t border-slate-200 p-4 sm:p-5">
+          <div className="grid gap-4 lg:grid-cols-3 lg:gap-6">
+  <ScenarioCard extra={state.extraSlots} setExtra={setExtraSlots} baseline={v.model.params.meanThroughput} canEdit={canEdit} />
+          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 lg:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium text-slate-700">
+                {v.model.gate.familyVisible ? "A family referred today would be told" : "Range for a family referred today (staff only until the estimates pass the back-test)"}
+              </p>
+              <p className="flex items-center gap-1 text-xs text-slate-500">
+                <ArrowDown className="size-3.5" aria-hidden /> Line order: urgent, then high, then standard
+              </p>
+            </div>
+            {/* Same size for every priority: the colour, icon and order say which is which. */}
+            <dl className="mt-3 grid gap-2 sm:grid-cols-3">
+              {PRIORITIES.map((p, i) => {
+                const Icon = PRIORITY_ICON[p];
+                return (
+                  <div key={p} className={`rounded-xl border-s-4 bg-white px-3 py-2.5 ${PRIORITY_STYLE[p].edge}`}>
+                    <dt className={`flex items-center gap-1.5 text-xs font-semibold ${PRIORITY_STYLE[p].text}`}>
+                      <Icon className="size-3.5" aria-hidden />
+                      {i + 1}. {PRIORITY_LABEL[p]} priority
+                    </dt>
+                    <dd className="mt-0.5 text-xl font-semibold tracking-tight text-indigo-800">
+                      {newRange[p] ? `${newRange[p]!.lower}–${newRange[p]!.upper} wk` : "Too long to estimate"}
+                    </dd>
+                    <dd className="text-xs text-slate-500">{PRIORITY_ORDER_NOTE[p]}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+            <p className="mt-2 text-sm text-slate-500">
+              {state.extraSlots === 0
+                ? `based on how this clinic's line actually moved over the last ${v.model.params.windowWeeks} weeks.`
+                : `if the clinic offers ${state.extraSlots > 0 ? "+" : ""}${state.extraSlots} first assessments a week compared with recent weeks.`}{" "}
+              Higher priorities join the line ahead of standard referrals.
+            </p>
+          </div>
+          </div>
+          <Outbox notices={state.notices} />
+          <PriorityLog log={state.priorityLog} />
+        </div>
+      </details>
 
       {pending && (
         <PriorityDialog
@@ -625,6 +664,7 @@ function Outbox({ notices }: { notices: Notice[] }) {
                     </>
                   )}
                   {!n.range && n.reason && ` · ${REASON_LABEL[n.reason]}`}
+                  {n.cause && <span className="block text-xs text-slate-500">Told why: {causeText(en, n.cause)}</span>}
                 </span>
                 <span className="text-xs text-slate-500">
                   {n.channels.length ? n.channels.map((c) => CHANNEL_LABEL[c]).join(", ") : "page only"} ·{" "}
