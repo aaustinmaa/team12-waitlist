@@ -164,6 +164,36 @@ export type NotifyPrefs = Record<Channel, boolean>;
 
 export type NoticeKind = "estimate_ready" | "estimate_changed" | "estimate_paused";
 
+/**
+ * Why a family's range moved, in one line. Worked out from what staff did or
+ * what the latest import brought, and only ever about other children in
+ * numbers, never who they are.
+ */
+export type ChangeCause =
+  /** children given a higher priority who are now ahead in line */
+  | { kind: "ahead_raised"; n: number }
+  /** children ahead in line who were given a lower priority and are now behind */
+  | { kind: "ahead_lowered"; n: number }
+  /** this referral's own priority changed */
+  | { kind: "own_priority"; up: boolean }
+  /** children received earlier who finished intake and joined the line ahead */
+  | { kind: "joined_ahead"; n: number }
+  /** the clinic's planned first assessments a week went up or down */
+  | { kind: "capacity"; more: boolean }
+  /** new referrals with more urgent needs in the latest import, now ahead */
+  | { kind: "import_urgent"; n: number }
+  /** first assessments done since the last import */
+  | { kind: "import_seen"; n: number }
+  /** the latest import changed things, with nothing more specific to say */
+  | { kind: "import" };
+
+/** Something that just happened in a clinic and may move families' ranges. */
+export type ChangeEvent =
+  | { type: "priority"; id: string; from: Priority; to: Priority }
+  | { type: "intake"; id: string }
+  | { type: "capacity"; delta: number }
+  | { type: "import"; seen: number; urgentNew: string[] };
+
 /** One update sent to a family because what they see on their page changed. */
 export interface Notice {
   id: string;
@@ -174,6 +204,8 @@ export interface Notice {
   range: { lower: number; upper: number } | null;
   previous: { lower: number; upper: number } | null;
   reason?: UnavailableReason;
+  /** why the range moved, for estimate_changed */
+  cause?: ChangeCause;
   /** channels the family had switched on when it was sent */
   channels: Channel[];
 }

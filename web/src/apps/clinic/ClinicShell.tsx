@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { BarChart3, ChevronRight, Database, Eye, EyeOff, Gauge, ListOrdered, LogOut, ScrollText, Settings, ShieldCheck, type LucideIcon } from "lucide-react";
+import { BarChart3, ChevronDown, ChevronRight, Database, Eye, EyeOff, Gauge, ListOrdered, LogOut, ScrollText, Settings, ShieldCheck, type LucideIcon } from "lucide-react";
 import { Brand, DemoFooter, ThemeButton } from "../../components/ThemeButton";
 import { btn, Card, EmptyState, PageSkeleton, SkipLink, useScrolled } from "../../components/ui";
 import { CAN, DEMO_STAFF_PASSWORD, ROLE_LABEL, STAFF, clinicSetup, type Role } from "../../platform/clinics";
@@ -8,13 +8,14 @@ import { ClinicScope, usePlatform } from "../../platform/store";
 import { HOSTED } from "../../platform/hosted";
 
 /** The portal's sections. `hint` is what a pointer over the item (or keyboard focus) reveals. */
-const NAV: { to: string; label: string; icon: LucideIcon; hint: string; show: (r: Role) => boolean }[] = [
-  { to: "/waitlist", label: "Waitlist", icon: ListOrdered, hint: "Every referral in line: status, priority, and what the family is shown.", show: () => true },
-  { to: "/reports", label: "Reports", icon: BarChart3, hint: "Quarterly numbers and charts, ready to download for a manager.", show: () => true },
-  { to: "/data", label: "Data", icon: Database, hint: "Bring in exports from your clinic system and review past imports.", show: () => true },
-  { to: "/model", label: "Estimates", icon: Gauge, hint: "How wait ranges are made, and how well they held against the past.", show: () => true },
-  { to: "/settings", label: "Settings", icon: Settings, hint: "Clinic details, your team, and AI column matching.", show: () => true },
-  { to: "/audit", label: "Audit log", icon: ScrollText, hint: "Who viewed or changed what, and when.", show: CAN.manageSettings },
+/** `main` sections are the day's work and always in view; the rest sit one step deeper, under "More". */
+const NAV: { to: string; label: string; icon: LucideIcon; hint: string; main: boolean; show: (r: Role) => boolean }[] = [
+  { to: "/waitlist", label: "Waitlist", icon: ListOrdered, hint: "Every referral in line: status, priority, and what the family is shown.", main: true, show: () => true },
+  { to: "/reports", label: "Reports", icon: BarChart3, hint: "Quarterly numbers and charts, ready to download for a manager.", main: true, show: () => true },
+  { to: "/data", label: "Data", icon: Database, hint: "Bring in exports from your clinic system and review past imports.", main: false, show: () => true },
+  { to: "/model", label: "Estimates", icon: Gauge, hint: "How wait ranges are made, and how well they held against the past.", main: false, show: () => true },
+  { to: "/settings", label: "Settings", icon: Settings, hint: "Clinic details, your team, and AI column matching.", main: false, show: () => true },
+  { to: "/audit", label: "Audit log", icon: ScrollText, hint: "Who viewed or changed what, and when.", main: false, show: CAN.manageSettings },
 ];
 
 const initials = (name: string) =>
@@ -37,6 +38,28 @@ export function ClinicShell() {
   }, [pathname]);
   const nav = staff ? NAV.filter((n) => n.show(staff.role)) : [];
   const current = nav.find((n) => pathname.startsWith(n.to));
+  const mainNav = nav.filter((n) => n.main);
+  const moreNav = nav.filter((n) => !n.main);
+  const inMore = !!current && !current.main;
+  // The "More" group opens by itself when you are on one of its pages.
+  const [moreOpen, setMoreOpen] = useState(inMore);
+  const [phoneMore, setPhoneMore] = useState(false);
+  useEffect(() => {
+    if (inMore) setMoreOpen(true);
+    setPhoneMore(false);
+  }, [pathname, inMore]);
+  // The phone menu closes on Escape or a tap anywhere outside it.
+  useEffect(() => {
+    if (!phoneMore) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPhoneMore(false);
+    const onDown = (e: PointerEvent) => !(e.target as HTMLElement).closest("[data-phone-more]") && setPhoneMore(false);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onDown);
+    };
+  }, [phoneMore]);
 
   const body = (
     <>
@@ -106,14 +129,38 @@ export function ClinicShell() {
         </div>
 
         <nav aria-label="Clinic portal" className="mt-5 flex-1 px-3">
-          <p className="px-3 pb-2 text-[0.6875rem] font-semibold uppercase tracking-wider text-nav-fg/45">Workspace</p>
+          <p className="px-3 pb-2 text-[0.6875rem] font-semibold uppercase tracking-wider text-nav-fg/45">Daily work</p>
           <ul className="space-y-0.5">
-            {nav.map((n) => (
+            {mainNav.map((n) => (
               <li key={n.to}>
                 <SideLink item={n} />
               </li>
             ))}
           </ul>
+          {moreNav.length > 0 && (
+            <>
+              <button
+                type="button"
+                aria-expanded={moreOpen}
+                aria-controls="nav-more"
+                onClick={() => setMoreOpen((o) => !o)}
+                title="Data imports, how estimates are made, settings and the audit log"
+                className="mt-5 flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-start text-[0.6875rem] font-semibold uppercase tracking-wider text-nav-fg/45 hover:bg-nav-fg/[0.07] hover:text-nav-fg/70"
+              >
+                More tools
+                <ChevronDown className={`size-4 transition-transform ${moreOpen ? "rotate-180" : ""}`} aria-hidden />
+              </button>
+              {moreOpen && (
+                <ul id="nav-more" className="mt-1 space-y-0.5">
+                  {moreNav.map((n) => (
+                    <li key={n.to}>
+                      <SideLink item={n} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
         </nav>
 
         <div className="border-t border-nav-fg/10 p-3">
@@ -175,8 +222,8 @@ export function ClinicShell() {
               </button>
             </div>
           </div>
-          <nav aria-label="Clinic portal" className="no-scrollbar flex h-11 items-center gap-1 overflow-x-auto overscroll-x-contain px-3 pb-1.5 sm:px-5">
-            {nav.map((n) => (
+          <nav aria-label="Clinic portal" className="relative flex h-11 items-center gap-1 px-3 pb-1.5 sm:px-5">
+            {[...mainNav, ...(inMore && current ? [current] : [])].map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}
@@ -191,6 +238,40 @@ export function ClinicShell() {
                 {n.label}
               </NavLink>
             ))}
+            {moreNav.length > 0 && (
+              <div className="ms-auto" data-phone-more>
+                <button
+                  type="button"
+                  aria-expanded={phoneMore}
+                  aria-controls="phone-more"
+                  onClick={() => setPhoneMore((o) => !o)}
+                  className="flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                >
+                  More
+                  <ChevronDown className={`size-4 transition-transform ${phoneMore ? "rotate-180" : ""}`} aria-hidden />
+                </button>
+                {phoneMore && (
+                  <ul id="phone-more" className="absolute end-3 top-full z-40 mt-1 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg sm:end-5">
+                    {moreNav.map((n) => (
+                      <li key={n.to}>
+                        <NavLink
+                          to={n.to}
+                          className={({ isActive }) =>
+                            `flex items-start gap-2.5 rounded-lg px-3 py-2 text-sm ${isActive ? "bg-teal-50 text-teal-800" : "text-slate-700 hover:bg-slate-100"}`
+                          }
+                        >
+                          <n.icon className="mt-0.5 size-4 shrink-0" aria-hidden />
+                          <span>
+                            <span className="block font-medium">{n.label}</span>
+                            <span className="block text-xs text-slate-500">{n.hint}</span>
+                          </span>
+                        </NavLink>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </nav>
         </div>
       </header>

@@ -1,4 +1,4 @@
-import { ExternalLink, LayoutGrid, Library, Sprout, Users } from "lucide-react";
+import { ExternalLink, LayoutGrid, Library, MonitorSmartphone, Sprout, Users } from "lucide-react";
 import { useI18n, type LangCode } from "../../lib/i18n";
 import type { Portal } from "../../lib/types";
 import { Card, CardHeading } from "../ui";
@@ -71,14 +71,32 @@ const pick = (lang: LangCode, r: { url: string; fr?: string }) => (lang === "fr"
 export function WhileYouWait({ id }: { id?: string }) {
   const { t, lang } = useI18n();
   const englishOnly = useEnglishOnly();
+  // The clinic's own community programs, run with supervised students: our non-tech solution, shown where families wait.
   const local = [
     { icon: Library, ...t.wait.playTalk },
+    { icon: MonitorSmartphone, ...t.wait.screens },
     { icon: Users, ...t.wait.coffee },
   ];
   return (
     <Card id={id} tour="wait" className="scroll-mt-20">
       <CardHeading icon={Sprout} id={id ? `${id}-heading` : undefined}>{t.wait.heading}</CardHeading>
       <p className="mt-2 text-sm text-slate-600">{t.wait.intro}</p>
+
+      <h3 className="mt-4 text-xs font-medium text-slate-500">{t.wait.nearTitle}</h3>
+      <p className="mt-1 text-sm text-slate-600">{t.wait.nearIntro}</p>
+      <ul className="mt-1 divide-y divide-slate-100">
+        {local.map(({ icon: Icon, title, where, note }) => (
+          <li key={title} className="flex gap-3 py-2.5">
+            <Icon className="mt-0.5 size-4 shrink-0 text-slate-500" aria-hidden />
+            <div className="min-w-0">
+              <p className="font-medium text-slate-900">{title}</p>
+              <p className="text-sm text-slate-500">{where}</p>
+              <p className="text-sm text-slate-600">{note}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-slate-400">{t.wait.example}</p>
 
       <h3 className="mt-4 text-xs font-medium text-slate-500">{t.wait.onlineTitle}</h3>
       <ul className="mt-1 divide-y divide-slate-100">
@@ -88,20 +106,6 @@ export function WhileYouWait({ id }: { id?: string }) {
           </li>
         ))}
       </ul>
-
-      <h3 className="mt-3 text-xs font-medium text-slate-500">{t.wait.nearTitle}</h3>
-      <ul className="mt-1 divide-y divide-slate-100">
-        {local.map(({ icon: Icon, title, where }) => (
-          <li key={title} className="flex gap-3 py-2.5">
-            <Icon className="mt-0.5 size-4 shrink-0 text-slate-500" aria-hidden />
-            <div className="min-w-0">
-              <p className="font-medium text-slate-900">{title}</p>
-              <p className="text-sm text-slate-500">{where}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-2 text-xs text-slate-400">{t.wait.example}</p>
     </Card>
   );
 }

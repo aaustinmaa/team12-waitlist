@@ -64,7 +64,7 @@ It is built from `lib/referrer.ts` (pure functions over a clinic's view) and `pl
 - **Same gate as families.** A clinic whose history is too short shows "No estimate yet" in neutral grey and is listed last, with a note that this says nothing about its quality.
 - **Totals only.** No referral IDs or contact details reach the page (tested).
 - **Herding.** If many referrals go to one clinic, its line grows and its estimate rises at the next import; the page says so.
-- **Eligibility first.** Many public programs only take their own area; the page reminds referrers to check.
+- **Eligibility first.** Each clinic lists the ages and areas it takes. The referrer sets the child's age, where the family lives and their language, and clinics that can't take the child move to a short list underneath that says why. The page still asks referrers to confirm eligibility with the clinic.
 - **Opt-in, referrers only.** Clinics share with referrers, not the public. The demo has a one-tap demo referrer; the real service would use verified clinician accounts.
 
 Data: on a device that has a clinic's data (the local demo), the page uses it, so a staff change in the clinic portal shows up. Otherwise it uses the clinic's latest sample export, standing in for the summary the clinic would publish after its nightly sync. In the hosted version each clinic would publish this summary next to the one it already publishes for families.

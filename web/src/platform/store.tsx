@@ -21,7 +21,7 @@ import type { ImportDiff } from "../ingest/validate";
 import { contactKey, effectiveRecords, intakeTiming, listQueue, referralsForContact, type ClinicView } from "../lib/api";
 import { DEFAULT_GEMINI_MODEL } from "../ingest/gemini";
 import { MAX_NOTICES, diffNotices, toldByAll } from "../lib/notifications";
-import type { Channel, DemoState, Priority } from "../lib/types";
+import type { ChangeEvent, Channel, DemoState, Priority } from "../lib/types";
 import { CLINICS, DEMO_STAFF_PASSWORD, STAFF, clinicSetup, type StaffAccount } from "./clinics";
 
 const KEY = "early-birds-platform-v1";
@@ -298,6 +298,8 @@ const NOTIFY_DELAY_MS = 900;
 export function PlatformProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<PlatformState>(load);
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  /** What happened in each clinic since families were last checked, so an update can say why a range moved. */
+  const pending = useRef<Record<string, ChangeEvent[]>>({});
 
   useEffect(() => {
     if (HOSTED) return;
@@ -330,8 +332,23 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  /**
+   * Before the first staff change on fresh demo data, record what every family
+   * is shown now. Without it the first change has nothing to compare against
+   * and no family would hear about it. Queued before the change itself.
+   */
+  const seedTold = useCallback((clinicId: string) => {
+    setState((s) => {
+      const d = s.data[clinicId];
+      const ops = s.ops[clinicId];
+      if (!d || !ops || Object.keys(ops.told).length) return s;
+      return { ...s, ops: { ...s.ops, [clinicId]: { ...ops, told: toldByAll(listQueue(makeView(clinicId, d, ops))) } } };
+    });
+  }, []);
+
   /** Work out which families should hear about a change, a moment after the last change. */
-  const notifyFamilies = useCallback((clinicId: string) => {
+  const notifyFamilies = useCallback((clinicId: string, event?: ChangeEvent) => {
+    if (event) (pending.current[clinicId] ??= []).push(event);
     clearTimeout(timers.current[clinicId]);
     timers.current[clinicId] = setTimeout(() => {
       setState((s) => {
@@ -339,7 +356,9 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         if (!d) return s;
         const ops = s.ops[clinicId];
         const v = makeView(clinicId, d, ops);
-        const diff = diffNotices(ops.told, listQueue(v), ops.notifyPrefs, new Date());
+        const events = pending.current[clinicId] ?? [];
+        pending.current[clinicId] = [];
+        const diff = diffNotices(ops.told, listQueue(v), ops.notifyPrefs, new Date(), events);
         return { ...s, ops: { ...s.ops, [clinicId]: { ...ops, told: diff.told, notices: [...diff.notices, ...ops.notices].slice(0, MAX_NOTICES) } } };
       });
     }, NOTIFY_DELAY_MS);
@@ -660,7 +679,12 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         });
       },
       commitImport: (clinicId, a) => {
+        seedTold(clinicId);
         const now = new Date().toISOString();
+        // For the families' "why it changed" line: children seen since the last import, and new referrals with more urgent needs.
+        const prev = new Map((state.data[clinicId]?.records ?? []).map((r) => [r.referral_id, r]));
+        const seen = a.records.filter((r) => r.closed_on && r.close_reason === "assessed" && prev.has(r.referral_id) && !prev.get(r.referral_id)!.closed_on).length;
+        const urgentNew = a.records.filter((r) => !r.closed_on && !prev.has(r.referral_id) && (r.priority === "urgent" || r.priority === "high")).map((r) => r.referral_id);
         setState((s) => {
           const prevOps = s.ops[clinicId] ?? blankOps();
           const data: ClinicData = { records: a.records, asOf: a.asOf, importedAt: now, fileName: a.fileName, via: a.via };
@@ -691,25 +715,32 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
           const next = { ...s, data: { ...s.data, [clinicId]: data }, recipes: { ...s.recipes, [clinicId]: a.recipe }, imports: [log, ...s.imports].slice(0, 200), ops: { ...s.ops, [clinicId]: ops } };
           return addAudit(next, clinicId, a.via === "sync" ? "Sync imported" : "Import confirmed", `${a.fileName}: ${a.records.length} referrals, data as of ${a.asOf}`, a.by);
         });
-        notifyFamilies(clinicId);
+        notifyFamilies(clinicId, prev.size ? { type: "import", seen, urgentNew } : undefined);
       },
       setAi: (ai) => setState((s) => addAudit({ ...s, ai: { ...s.ai, ...ai } }, staff?.clinicId ?? null, "AI settings changed", ai.geminiKey !== undefined ? (ai.geminiKey ? "Gemini key set (kept in this browser)" : "Gemini key removed") : `Model: ${ai.geminiModel}`, actor)),
       log: (clinicId, action, detail, referral_id) => setState((s) => addAudit(s, clinicId, action, detail, actor, referral_id)),
       ops: (clinicId) => ({
         state: state.ops[clinicId] ?? blankOps(),
         setExtraSlots: (n) => {
-          updateOps(clinicId, (o) => ({ ...o, extraSlots: Math.max(-5, Math.min(10, n)) }));
-          notifyFamilies(clinicId);
+          seedTold(clinicId);
+          const before = state.ops[clinicId]?.extraSlots ?? 0;
+          const next = Math.max(-5, Math.min(10, n));
+          updateOps(clinicId, (o) => ({ ...o, extraSlots: next }));
+          notifyFamilies(clinicId, next !== before ? { type: "capacity", delta: next - before } : undefined);
         },
         completeIntake: (id) => {
+          seedTold(clinicId);
           setState((s) => {
             const o = s.ops[clinicId];
             if (o.intakeCompleted.includes(id)) return s;
             return addAudit({ ...s, ops: { ...s.ops, [clinicId]: { ...o, intakeCompleted: [...o.intakeCompleted, id] } } }, clinicId, "Intake marked complete", id, actor, id);
           });
-          notifyFamilies(clinicId);
+          notifyFamilies(clinicId, { type: "intake", id });
         },
         setPriority: (id, p, reason) => {
+          seedTold(clinicId);
+          const o0 = state.ops[clinicId];
+          const from0 = (o0?.priority[id] ?? state.data[clinicId]?.records.find((r) => r.referral_id === id)?.priority ?? "standard") as Priority;
           setState((s) => {
             const o = s.ops[clinicId];
             const d = s.data[clinicId];
@@ -725,7 +756,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
               id,
             );
           });
-          notifyFamilies(clinicId);
+          notifyFamilies(clinicId, from0 !== p ? { type: "priority", id, from: from0, to: p } : undefined);
         },
         setNotifyPref: (id, channel, on) => updateOps(clinicId, (o) => ({ ...o, notifyPrefs: { ...o.notifyPrefs, [id]: { ...(o.notifyPrefs[id] ?? { email: true, sms: false, browser: false }), [channel]: on } } })),
         setContact: (id, field, v) => updateOps(clinicId, (o) => ({ ...o, contacts: { ...o.contacts, [id]: { ...o.contacts[id], [field]: v } } })),
@@ -753,7 +784,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       },
       markTourSeen: (name) => setState((s) => (s.toursSeen.includes(name) ? s : { ...s, toursSeen: [...s.toursSeen, name] })),
     };
-  }, [state, staff, actor, addAudit, notifyFamilies]);
+  }, [state, staff, actor, addAudit, notifyFamilies, seedTold]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
